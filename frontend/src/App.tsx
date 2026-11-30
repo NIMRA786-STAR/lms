@@ -21,6 +21,9 @@ import Register from './pages/Register';
 import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentCancel from './pages/PaymentCancel';
 
+// CERTIFICATE
+import VerifyCertificate from './pages/VerifyCertificate';
+
 // Student
 import StudentDashboard from './pages/student/StudentDashboard';
 import MyCourses from './pages/student/MyCourses';
@@ -68,6 +71,10 @@ const App: React.FC = () => (
                 {/* ─── Payment ─── */}
                 <Route path="/payment/success" element={<PaymentSuccess />} />
                 <Route path="/payment/cancel" element={<PaymentCancel />} />
+
+                
+                 {/*   Public certificate verification */}
+                 <Route path="/verify/:certificateId" element={<VerifyCertificate />} />     
 
                 {/* ─── Student ─── */}
                 <Route

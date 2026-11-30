@@ -1,57 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { Container, Row, Col, Card, Spinner, Table } from 'react-bootstrap';
-import axios from 'axios';
-import { notify } from '../../utils/notify';
+import React from 'react';
+import { Container, Row, Col, Card, Spinner, Alert, Table } from 'react-bootstrap';
+import { useAdminStats } from '../../hooks/useAdminStats';
 import { FaChartBar, FaUsers, FaBook, FaUserPlus } from 'react-icons/fa';
 
-interface PopularCourse {
-  _id: string;
-  title: string;
-  enrolledStudents?: string[];
-}
-
-interface AdminStats {
-  users: {
-    total: number;
-    students: number;
-    instructors: number;
-    admins: number;
-    newLast30Days: number;
-  };
-  courses: { total: number; newLast30Days: number };
-  enrollments: { total: number };
-  popularCourses: PopularCourse[];
-}
-
 const AdminAnalytics = () => {
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await axios.get<{ success: boolean; stats: AdminStats }>(
-          '/api/admin/stats'
-        );
-        setStats(res.data.stats);
-      } catch (err: unknown) {
-        const msg = axios.isAxiosError(err)
-          ? err.response?.data?.message || 'Failed to load analytics'
-          : 'Failed to load analytics';
-        setError(msg);
-        notify.error(msg);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  const { stats, loading, error } = useAdminStats();
 
   if (loading) {
     return (
       <Container className="text-center py-5">
         <Spinner animation="border" variant="primary" />
-        <p className="mt-3" style={{ color: 'var(--text-muted)' }}>Loading analytics…</p>
+        <p className="mt-3 text-muted">Loading analytics…</p>
       </Container>
     );
   }
@@ -59,7 +18,7 @@ const AdminAnalytics = () => {
   if (error) {
     return (
       <Container className="py-4">
-        <div className="alert alert-danger">{error}</div>
+        <Alert variant="danger">{error}</Alert>
       </Container>
     );
   }
@@ -70,7 +29,6 @@ const AdminAnalytics = () => {
         <FaChartBar color="#667eea" /> Analytics Overview
       </h2>
 
-      {/* ── Top-line stats ── */}
       <Row className="mb-4 g-3">
         <Col md={4}>
           <Card className="stat-card-modern gradient-primary">
@@ -92,47 +50,39 @@ const AdminAnalytics = () => {
         </Col>
       </Row>
 
-      {/* ── User breakdown ── */}
       <Row className="mb-4 g-3">
         <Col md={4}>
           <Card className="card-modern text-center">
             <Card.Body>
-              <h6 style={{ color: 'var(--text-muted)' }}>Students</h6>
-              <h2 className="mb-0" style={{ color: 'var(--text-primary)' }}>
-                {stats?.users.students ?? 0}
-              </h2>
+              <h6 className="text-muted">Students</h6>
+              <h2 className="mb-0">{stats?.users.students ?? 0}</h2>
             </Card.Body>
           </Card>
         </Col>
         <Col md={4}>
           <Card className="card-modern text-center">
             <Card.Body>
-              <h6 style={{ color: 'var(--text-muted)' }}>Instructors</h6>
-              <h2 className="mb-0" style={{ color: 'var(--text-primary)' }}>
-                {stats?.users.instructors ?? 0}
-              </h2>
+              <h6 className="text-muted">Instructors</h6>
+              <h2 className="mb-0">{stats?.users.instructors ?? 0}</h2>
             </Card.Body>
           </Card>
         </Col>
         <Col md={4}>
           <Card className="card-modern text-center">
             <Card.Body>
-              <h6 style={{ color: 'var(--text-muted)' }}>Admins</h6>
-              <h2 className="mb-0" style={{ color: 'var(--text-primary)' }}>
-                {stats?.users.admins ?? 0}
-              </h2>
+              <h6 className="text-muted">Admins</h6>
+              <h2 className="mb-0">{stats?.users.admins ?? 0}</h2>
             </Card.Body>
           </Card>
         </Col>
       </Row>
 
-      {/* ── Popular courses table ── */}
       <Card className="card-modern">
         <Card.Body>
           <h5 className="mb-3">Popular Courses</h5>
           {stats?.popularCourses && stats.popularCourses.length > 0 ? (
             <Table responsive hover>
-              <thead style={{ background: 'var(--bg-secondary)' }}>
+              <thead>
                 <tr>
                   <th>#</th>
                   <th>Course</th>
@@ -150,7 +100,7 @@ const AdminAnalytics = () => {
               </tbody>
             </Table>
           ) : (
-            <p className="mb-0" style={{ color: 'var(--text-muted)' }}>No courses yet.</p>
+            <p className="mb-0 text-muted">No courses yet.</p>
           )}
         </Card.Body>
       </Card>

@@ -5,6 +5,7 @@ import {
   Modal, Badge, ProgressBar
 } from 'react-bootstrap';
 import axios from 'axios';
+import api from '../utils/axios';
 import { useAuth } from '../context/AuthContext';
 import { useCourseImage } from '../hooks/useCourseImage';
 import IconButton from '../components/IconButton';
@@ -49,7 +50,7 @@ const CourseDetail: React.FC = () => {
   // ─── Data fetching ───
   const fetchCourse = useCallback(async () => {
     try {
-      const res = await axios.get<{ data: Course }>(`/api/courses/${id}`);
+      const res = await api.get<{ data: Course }>(`/courses/${id}`);
       setCourse(res.data.data);
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.status === 404) {
@@ -64,7 +65,7 @@ const CourseDetail: React.FC = () => {
 
   const fetchEnrollment = useCallback(async () => {
     try {
-      const res = await axios.get<{ data: Enrollment }>(`/api/enroll/course/${id}`);
+      const res = await api.get<{ data: Enrollment }>(`/enroll/course/${id}`);
       setEnrollment(res.data.data);
     } catch {
       setEnrollment(null);
@@ -92,7 +93,7 @@ const CourseDetail: React.FC = () => {
     if (course && course.price > 0) {
       setEnrolling(true);
       try {
-        const res = await axios.post<{ url: string }>(`/api/courses/${id}/checkout`);
+        const res = await api.post<{ url: string }>(`/payment/checkout/${id}`);
         window.location.href = res.data.url;
       } catch (err: unknown) {
         const msg = axios.isAxiosError(err)
@@ -107,7 +108,7 @@ const CourseDetail: React.FC = () => {
     // Free → direct
     setEnrolling(true);
     try {
-      const res = await axios.post<{ data: Enrollment }>('/api/enroll', { courseId: id });
+      const res = await api.post<{ data: Enrollment }>('/enroll', { courseId: id });
       setEnrollment(res.data.data);
       notify.success('🎉 Successfully enrolled! Start learning now.');
     } catch (err: unknown) {
@@ -135,14 +136,12 @@ const CourseDetail: React.FC = () => {
     setTogglingLesson(true);
     const wasDone = isLessonDone(lesson._id);
     try {
-      const res = await axios.post(
-        `/api/enroll/${enrollment._id}/lesson/${lesson._id}/toggle`
+      const res = await api.post(
+        `/enroll/${enrollment._id}/lesson/${lesson._id}/toggle`
       );
       setEnrollment({ ...enrollment, ...res.data.data });
       notify.success(
-        wasDone
-          ? 'Lesson marked as incomplete'
-          : '✅ Lesson completed!'
+        wasDone ? 'Lesson marked as incomplete' : '✅ Lesson completed!'
       );
     } catch (err: unknown) {
       const msg = axios.isAxiosError(err)
@@ -231,12 +230,10 @@ const CourseDetail: React.FC = () => {
         {/* ─── MAIN CONTENT ─── */}
         <Col lg={8}>
           <h3 className="section-heading">About this course</h3>
-          {/* ✅ Theme-aware text color (dark mode mein bhi readable) */}
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.8, fontSize: '1.02rem' }}>
             {course.description}
           </p>
 
-          {/* Course Content */}
           <CourseContent
             lessons={course.lessons || []}
             enrollment={enrollment}
@@ -245,23 +242,24 @@ const CourseDetail: React.FC = () => {
             toggling={togglingLesson}
           />
 
-          {/* ✅ Quiz CTA — Take Quiz button (before QuizSection) */}
+          {/* ─── Quiz CTA — dark-mode safe ─── */}
           {showQuiz && (
             <Card
               className="mb-4 shadow-sm border-0"
               style={{
                 borderRadius: 20,
-                background: 'linear-gradient(135deg, #fef3c7, #fde68a)'
+                background: 'linear-gradient(135deg, var(--bg-secondary), var(--bg-primary))',
+                border: '1px solid var(--border-color)',
               }}
             >
               <Card.Body className="p-4">
                 <div className="d-flex align-items-center gap-3 flex-wrap">
                   <FaTrophy size={48} color="#d97706" />
                   <div className="flex-grow-1">
-                    <h4 className="mb-1" style={{ color: '#92400e', fontWeight: 800 }}>
+                    <h4 className="mb-1" style={{ color: 'var(--text-primary)', fontWeight: 800 }}>
                       🎉 Course Completed!
                     </h4>
-                    <p className="mb-0" style={{ color: '#92400e' }}>
+                    <p className="mb-0" style={{ color: 'var(--text-secondary)' }}>
                       You've finished all lessons. Take the final quiz to earn your certificate.
                     </p>
                   </div>
@@ -277,7 +275,6 @@ const CourseDetail: React.FC = () => {
             </Card>
           )}
 
-          {/* Inline Quiz Section (optional — auto-loads quiz) */}
           {showQuiz && (
             <QuizSection courseId={course._id} courseTitle={course.title} />
           )}
@@ -290,7 +287,6 @@ const CourseDetail: React.FC = () => {
             style={{ top: '90px', borderRadius: 20 }}
           >
             <Card.Body className="p-4">
-              {/* Price */}
               <h3
                 style={{
                   fontSize: '2.2rem',
@@ -305,7 +301,6 @@ const CourseDetail: React.FC = () => {
                 {isPaid ? `$${course.price}` : 'Free'}
               </h3>
 
-              {/* Meta */}
               <div className="d-flex gap-2 mb-3 flex-wrap">
                 <Badge bg="light" text="dark" style={{ padding: '8px 12px' }}>
                   <FaClock /> {course.duration || '4 weeks'}
@@ -320,7 +315,6 @@ const CourseDetail: React.FC = () => {
 
               <hr />
 
-              {/* Enroll block */}
               {isEnrolled ? (
                 <>
                   <div className="mb-3">
@@ -353,7 +347,6 @@ const CourseDetail: React.FC = () => {
                     style={{ width: '100%', justifyContent: 'center', marginBottom: 8 }}
                   />
 
-                  {/* ✅ Take Quiz button in sidebar too */}
                   {showQuiz && (
                     <IconButton
                       icon={FaTrophy}
@@ -383,7 +376,6 @@ const CourseDetail: React.FC = () => {
                 />
               )}
 
-              {/* What you get */}
               <div className="mt-3" style={{ fontSize: '0.85rem' }}>
                 <div className="d-flex align-items-center gap-2 mb-2">
                   <FaCheckCircle color="#48bb78" />

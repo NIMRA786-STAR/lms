@@ -16,14 +16,25 @@ const esc = (s) =>
 
 // ═══════════════════════════════════════════════════════════
 // LAZY TRANSPORTER
-// - If real SMTP creds exist in .env → use them
+// - Test env → dummy transporter (no network call)
+// - Real SMTP creds → use them
 // - Production without creds → throw (fail loud)
-// - Dev without creds → fallback to Ethereal test account
+// - Dev without creds → Ethereal test account
 // ═══════════════════════════════════════════════════════════
 let transporter = null;
 let usingEthereal = false;
 
 const getTransporter = async () => {
+  // ✅ TEST GUARD: never attempt real SMTP in tests
+  if (process.env.NODE_ENV === 'test') {
+    return {
+      sendMail: async (mailOptions) => {
+        console.log(`📧 [TEST] Email mocked → ${mailOptions.to}`);
+        return { messageId: 'test-message-id', response: 'test-mode' };
+      },
+    };
+  }
+
   if (transporter) return transporter;
 
   const hasRealCreds =
@@ -40,6 +51,9 @@ const getTransporter = async () => {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 15000,
     });
     console.log('📧 EmailService: using real SMTP →', process.env.EMAIL_USER);
     return transporter;
@@ -72,14 +86,23 @@ const getTransporter = async () => {
 
 // Log preview URL after every email (only for Ethereal)
 const logPreviewUrl = (info) => {
-  if (usingEthereal) {
+  if (usingEthereal && info) {
     const url = nodemailer.getTestMessageUrl(info);
     if (url) console.log('🔗 Email Preview:', url);
   }
 };
 
+// ═══════════════════════════════════════════════════════════
 // Wrapper — never throws, always returns { success, ... }
+// ✅ FIXED: was `feSend` (missing "const sa"), now `const safeSend`
+// ═══════════════════════════════════════════════════════════
 const safeSend = async (mailOptions) => {
+  // ✅ TEST GUARD: instant success in test env
+  if (process.env.NODE_ENV === 'test') {
+    console.log(`📧 [TEST] Email skipped: "${mailOptions.subject}" → ${mailOptions.to}`);
+    return { success: true, messageId: 'test-mode', skipped: true };
+  }
+
   try {
     const tx = await getTransporter();
     const info = await tx.sendMail(mailOptions);
@@ -105,7 +128,7 @@ const sendEnrollmentEmail = async ({
   isPaid = false,
 }) => {
   const courseUrl = `${
-    process.env.FRONTEND_URL || 'http://localhost:5173'
+    process.env.FRONTEND_URL || 'http://localhost:3000'
   }/courses/${encodeURIComponent(courseId)}`;
 
   const safeStudentName = esc(studentName);
@@ -141,7 +164,7 @@ const sendEnrollmentEmail = async ({
   return safeSend({
     from: `"LMS Support" <${process.env.EMAIL_USER || 'no-reply@lms.local'}>`,
     to,
-    subject: `Enrollment Confirmed: ${courseTitle}`, // subject plain text (email clients display it as-is)
+    subject: `Enrollment Confirmed: ${courseTitle}`,
     html,
   });
 };
@@ -183,7 +206,6 @@ const sendCertificateEmail = async ({
 
   const attachments = [];
   if (pdfBuffer) {
-    // Sanitize filename — remove path separators and non-safe chars
     const safeFilename = String(courseTitle)
       .replace(/[^\w\s-]/g, '')
       .replace(/\s+/g, '-')

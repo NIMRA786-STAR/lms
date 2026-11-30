@@ -9,13 +9,22 @@ import {
   FaPlus, FaTrash, FaSave, FaArrowLeft, FaCheckCircle, FaEdit,
 } from 'react-icons/fa';
 import { notify } from '../../utils/notify';
-import type { QuizQuestion } from '../../types';
 
+// ─── Types ───
 interface QuestionForm {
   question: string;
   options: string[];
-  correctAnswer: string;
+  correctAnswer: number; // ⬅ NUMBER (index 0-3), not string
   points: number;
+}
+
+interface QuizQuestionAPI {
+  _id?: string;
+  question: string;
+  options: string[];
+  // Backend purana data string bhi ho sakta hai
+  correctAnswer: number | string;
+  points?: number;
 }
 
 interface QuizResponse {
@@ -24,15 +33,33 @@ interface QuizResponse {
   description?: string;
   passingScore: number;
   duration: number;
-  questions: QuizQuestion[];
+  questions: QuizQuestionAPI[];
 }
 
 const EMPTY_QUESTION = (): QuestionForm => ({
   question: '',
   options: ['', '', '', ''],
-  correctAnswer: '',
+  correctAnswer: -1, // -1 = not selected
   points: 1,
 });
+
+// ⬇⬇ Helper: purane string correctAnswer ko index mein convert karein
+const normalizeCorrectAnswer = (
+  raw: number | string | undefined,
+  options: string[]
+): number => {
+  if (raw === undefined || raw === null) return -1;
+  // Already number
+  if (typeof raw === 'number') {
+    return raw >= 0 && raw <= 3 ? raw : -1;
+  }
+  // Numeric string like "2"
+  const asNum = Number(raw);
+  if (!Number.isNaN(asNum) && asNum >= 0 && asNum <= 3) return asNum;
+  // Option text match
+  const idx = options.findIndex((o) => o === raw);
+  return idx;
+};
 
 const ManageQuiz: React.FC = () => {
   const { courseId } = useParams<{ courseId: string }>();
@@ -65,15 +92,18 @@ const ManageQuiz: React.FC = () => {
       setDuration(q.duration ?? 10);
       setQuestions(
         q.questions?.length
-          ? q.questions.map((item) => ({
-              question: item.question,
-              options:
+          ? q.questions.map((item) => {
+              const options =
                 item.options && item.options.length === 4
                   ? item.options
-                  : ['', '', '', ''],
-              correctAnswer: item.correctAnswer ?? '',
-              points: item.points ?? 1,
-            }))
+                  : ['', '', '', ''];
+              return {
+                question: item.question,
+                options,
+                correctAnswer: normalizeCorrectAnswer(item.correctAnswer, options),
+                points: item.points ?? 1,
+              };
+            })
           : [EMPTY_QUESTION()]
       );
     } catch (err: unknown) {
@@ -97,11 +127,12 @@ const ManageQuiz: React.FC = () => {
 
   const updateOption = (qIndex: number, oIndex: number, value: string) => {
     setQuestions((prev) =>
-      prev.map((q, i) =>
-        i === qIndex
-          ? { ...q, options: q.options.map((o, j) => (j === oIndex ? value : o)) }
-          : q
-      )
+      prev.map((q, i) => {
+        if (i !== qIndex) return q;
+        const newOptions = q.options.map((o, j) => (j === oIndex ? value : o));
+        // Agar jo option edit hua tha wahi correct tha, to index preserve rahega.
+        return { ...q, options: newOptions };
+      })
     );
   };
 
@@ -124,10 +155,8 @@ const ManageQuiz: React.FC = () => {
         return `Question ${i + 1}: question text is required`;
       if (q.options.some((o) => !o.trim()))
         return `Question ${i + 1}: all 4 options are required`;
-      if (!q.correctAnswer.trim())
-        return `Question ${i + 1}: correct answer is required`;
-      if (!q.options.includes(q.correctAnswer))
-        return `Question ${i + 1}: correct answer must match one of the options`;
+      if (q.correctAnswer < 0 || q.correctAnswer > 3)
+        return `Question ${i + 1}: pick a correct answer (A/B/C/D)`;
     }
     return null;
   };
@@ -144,13 +173,21 @@ const ManageQuiz: React.FC = () => {
 
     setSaving(true);
     try {
-      await axios.post(`/api/quizzes/course/${courseId}`, {
+      // ✅ FIX: correctAnswer ko NUMBER (index) ke form mein bhejein
+      const payload = {
         title,
         description,
         passingScore,
         duration,
-        questions,
-      });
+        questions: questions.map((q) => ({
+          question: q.question.trim(),
+          options: q.options.map((o) => o.trim()),
+          correctAnswer: q.correctAnswer, // ⬅ NUMBER 0-3
+          points: q.points || 1,
+        })),
+      };
+
+      await axios.post(`/api/quizzes/course/${courseId}`, payload);
       setSuccess('Quiz saved successfully!');
       notify.success('Quiz saved');
       setTimeout(() => navigate('/instructor/dashboard'), 1500);
@@ -201,6 +238,7 @@ const ManageQuiz: React.FC = () => {
       {error && <Alert variant="danger">{error}</Alert>}
       {success && <Alert variant="success">{success}</Alert>}
 
+      {/* ── Quiz settings ── */}
       <Card className="card-modern mb-4">
         <Card.Body className="p-4">
           <h5 className="mb-3">Quiz Settings</h5>
@@ -255,6 +293,7 @@ const ManageQuiz: React.FC = () => {
         </Card.Body>
       </Card>
 
+      {/* ── Questions header ── */}
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h5 className="mb-0">Questions ({questions.length})</h5>
         <IconButton
@@ -266,6 +305,7 @@ const ManageQuiz: React.FC = () => {
         />
       </div>
 
+      {/* ── Question list ── */}
       {questions.map((q, qIndex) => (
         <Card key={qIndex} className="card-modern mb-3">
           <Card.Body className="p-4">
@@ -296,9 +336,11 @@ const ManageQuiz: React.FC = () => {
               />
             </Form.Group>
 
-            <Form.Label className="fw-semibold">Options (4 required)</Form.Label>
+            <Form.Label className="fw-semibold">
+              Options (select the correct one)
+            </Form.Label>
             {q.options.map((opt, oIndex) => {
-              const isCorrect = q.correctAnswer === opt && opt.trim() !== '';
+              const isCorrect = q.correctAnswer === oIndex;
               return (
                 <div key={oIndex} className="d-flex align-items-center gap-2 mb-2">
                   <span
@@ -326,7 +368,7 @@ const ManageQuiz: React.FC = () => {
                   <Button
                     variant={isCorrect ? 'success' : 'outline-secondary'}
                     size="sm"
-                    onClick={() => updateQuestion(qIndex, 'correctAnswer', opt)}
+                    onClick={() => updateQuestion(qIndex, 'correctAnswer', oIndex)}
                     disabled={!opt.trim()}
                     title="Mark as correct answer"
                   >
@@ -340,8 +382,10 @@ const ManageQuiz: React.FC = () => {
               <Form.Label className="mb-0 small text-muted">
                 Correct answer:
               </Form.Label>
-              <Badge bg={q.correctAnswer ? 'success' : 'secondary'}>
-                {q.correctAnswer || 'Not set'}
+              <Badge bg={q.correctAnswer >= 0 ? 'success' : 'secondary'}>
+                {q.correctAnswer >= 0
+                  ? `${String.fromCharCode(65 + q.correctAnswer)} — ${q.options[q.correctAnswer] || '(empty)'}`
+                  : 'Not set'}
               </Badge>
               <Form.Group className="ms-auto" style={{ width: 120 }}>
                 <Form.Control
@@ -360,6 +404,7 @@ const ManageQuiz: React.FC = () => {
         </Card>
       ))}
 
+      {/* ── Footer buttons ── */}
       <div className="d-flex gap-2 justify-content-end mt-4">
         <IconButton
           icon={FaArrowLeft}

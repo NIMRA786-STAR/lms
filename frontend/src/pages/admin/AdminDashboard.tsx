@@ -1,67 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { Container, Row, Col, Card, Spinner } from 'react-bootstrap';
+import React from 'react';
+import { Container, Row, Col, Card, Spinner, Alert } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
 import IconButton from '../../components/IconButton';
-import { notify } from '../../utils/notify';
+import { useAdminStats } from '../../hooks/useAdminStats';
 import {
-  FaUsers, FaUserGraduate, FaChalkboardTeacher, FaBook,
-  FaChartLine
+  FaUsers, FaUserGraduate, FaChalkboardTeacher, FaBook, FaChartLine,
 } from 'react-icons/fa';
 
-interface PopularCourse {
-  _id: string;
-  title: string;
-  enrolledStudents?: string[];
-}
-
-interface AdminStats {
-  users: {
-    total: number;
-    students: number;
-    instructors: number;
-    admins: number;
-    newLast30Days: number;
-  };
-  courses: {
-    total: number;
-    newLast30Days: number;
-  };
-  enrollments: {
-    total: number;
-  };
-  popularCourses: PopularCourse[];
-}
-
 const AdminDashboard = () => {
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await axios.get<{ success: boolean; stats: AdminStats }>(
-          '/api/admin/stats'
-        );
-        setStats(res.data.stats);
-      } catch (err: unknown) {
-        const msg = axios.isAxiosError(err)
-          ? err.response?.data?.message || 'Failed to load dashboard'
-          : 'Failed to load dashboard';
-        setError(msg);
-        notify.error(msg);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+  const { stats, loading, error } = useAdminStats();
 
   if (loading) {
     return (
       <Container className="text-center py-5">
         <Spinner animation="border" variant="primary" />
-        <p className="mt-3" style={{ color: 'var(--text-muted)' }}>Loading dashboard…</p>
+        <p className="mt-3 text-muted">Loading dashboard…</p>
       </Container>
     );
   }
@@ -69,7 +22,7 @@ const AdminDashboard = () => {
   if (error) {
     return (
       <Container className="py-4">
-        <div className="alert alert-danger">{error}</div>
+        <Alert variant="danger">{error}</Alert>
       </Container>
     );
   }
@@ -78,7 +31,6 @@ const AdminDashboard = () => {
     <Container className="py-4">
       <h2 className="section-heading mb-4">Admin Dashboard</h2>
 
-      {/* ── Stats row ── */}
       <Row className="mb-4 g-3">
         <Col md={3} sm={6}>
           <Card className="stat-card-modern gradient-primary">
@@ -106,7 +58,6 @@ const AdminDashboard = () => {
         </Col>
       </Row>
 
-      {/* ── Quick actions + recent activity ── */}
       <Row className="mb-4 g-3">
         <Col md={6}>
           <Card className="card-modern">
@@ -153,7 +104,6 @@ const AdminDashboard = () => {
         </Col>
       </Row>
 
-      {/* ── Popular courses ── */}
       <h3 className="section-heading mb-3">Popular Courses</h3>
       {stats?.popularCourses && stats.popularCourses.length > 0 ? (
         <Row className="g-3">
@@ -163,7 +113,8 @@ const AdminDashboard = () => {
                 <Card.Body>
                   <h5 className="mb-1">{i + 1}. {course.title}</h5>
                   <p className="text-muted mb-0">
-                    <FaUsers className="me-1" /> {course.enrolledStudents?.length ?? 0} students
+                    <FaUsers className="me-1" />{' '}
+                    {course.enrolledStudents?.length ?? 0} students
                   </p>
                 </Card.Body>
               </Card>
@@ -171,7 +122,7 @@ const AdminDashboard = () => {
           ))}
         </Row>
       ) : (
-        <p style={{ color: 'var(--text-muted)' }}>No courses yet.</p>
+        <p className="text-muted">No courses yet.</p>
       )}
     </Container>
   );

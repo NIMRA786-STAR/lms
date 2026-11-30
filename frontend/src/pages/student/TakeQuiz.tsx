@@ -142,7 +142,14 @@ const TakeQuiz: React.FC = () => {
   }, [quiz, result, handleSubmit]);
 
   useEffect(() => {
-  if (timeLeft === 0 && quiz && !result && !submittedRef.current) {
+  
+  if (
+    quiz &&
+    quiz.duration > 0 &&
+    timeLeft === 0 &&
+    !result &&
+    !submittedRef.current
+  ) {
     void handleSubmit(true);
   }
 }, [timeLeft, quiz, result, handleSubmit]);

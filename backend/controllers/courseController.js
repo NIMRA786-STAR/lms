@@ -27,19 +27,61 @@ const getAllCourses = async (req, res) => {
 
 const getCourseById = async (req, res) => {
   try {
-    const course = await Course.findById(req.params.id)
-      .populate('instructor', 'name email bio');
+    const course = await Course.findById(req.params.id).populate(
+      'instructor',
+      'name email bio'
+    );
 
     if (!course) {
       return res.status(404).json({ success: false, message: 'Course not found' });
     }
 
-    res.status(200).json({ success: true, data: course });
+    // ✅ Debug (remove after confirmed)
+    console.log('🔍 getCourseById DEBUG:', {
+      courseId: course._id.toString(),
+      courseInstructorId: course.instructor?._id?.toString(),
+      reqUserRole: req.user?.role,
+      reqUserId: req.user?._id?.toString(),
+    });
+
+    let hasFullAccess = false;
+
+    if (req.user) {
+      if (req.user.role === 'admin') {
+        hasFullAccess = true;
+      } else if (req.user.role === 'instructor') {
+        const courseInstructorId = course.instructor?._id
+          ? course.instructor._id.toString()
+          : course.instructor?.toString();
+        if (courseInstructorId === req.user._id.toString()) {
+          hasFullAccess = true;
+        }
+      } else {
+        const enrollment = await Enrollment.findOne({
+          student: req.user._id,
+          course: course._id,
+        });
+        hasFullAccess = !!enrollment;
+      }
+    }
+
+    const data = course.toObject();
+    if (!hasFullAccess) {
+      data.lessons = (data.lessons || []).map((l, i) => ({
+        _id: l._id,
+        title: l.title,
+        duration: l.duration,
+        order: i + 1,
+        locked: true,
+      }));
+    }
+
+    res.status(200).json({ success: true, data });
   } catch (error) {
     if (error.kind === 'ObjectId') {
       return res.status(404).json({ success: false, message: 'Course not found' });
     }
-    res.status(500).json({ success: false, message: 'Error fetching course', error: error.message });
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 

@@ -28,7 +28,9 @@ const authLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: true, // successful logins don't count
+  skipSuccessfulRequests: true,
+  // ✅ Skip rate limiting in tests
+  skip: () => process.env.NODE_ENV === 'test',
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -44,6 +46,8 @@ const passwordResetLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+
+   skip: () => process.env.NODE_ENV === 'test',
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -74,6 +78,8 @@ const publicVerifyLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+
+  skip: () => process.env.NODE_ENV === 'test',
 });
 
 module.exports = {

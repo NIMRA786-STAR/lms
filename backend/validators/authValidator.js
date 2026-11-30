@@ -22,6 +22,24 @@ const nameSchema = z
   .max(100, 'Name must be under 100 characters');
 
 // ═══════════════════════════════════════════════════════════
+// CATEGORY / LEVEL — SINGLE SOURCE OF TRUTH (matches Course model)
+// ═══════════════════════════════════════════════════════════
+const CATEGORIES = [
+  'Programming',
+  'Python',
+  'Design',
+  'Business',
+  'Marketing',
+  'SEO',
+  'Data Science',
+  'DevOps',
+  'Cybersecurity',
+  'Other'
+];
+
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+
+// ═══════════════════════════════════════════════════════════
 // AUTH SCHEMAS
 // ═══════════════════════════════════════════════════════════
 const registerSchema = z.object({
@@ -47,15 +65,20 @@ const resetPasswordSchema = z.object({
 // ═══════════════════════════════════════════════════════════
 // COURSE SCHEMAS
 // ═══════════════════════════════════════════════════════════
-const createCourseSchema = z.object({
+const courseBaseSchema = z.object({
   title: z.string().trim().min(3, 'Title must be at least 3 characters').max(200),
   description: z.string().trim().min(10, 'Description must be at least 10 characters').max(5000),
-  category: z.enum(['Programming', 'Design', 'Business', 'Marketing', 'Data Science', 'Other']),
+  category: z.enum(CATEGORIES),
   price: z.coerce.number().min(0, 'Price cannot be negative').default(0),
   duration: z.string().trim().max(50).default('4 weeks'),
-  level: z.enum(['Beginner', 'Intermediate', 'Advanced']).default('Beginner'),
+  level: z.enum(LEVELS).default('Beginner'),
   thumbnail: z.string().url().or(z.literal('')).optional().default('')
 });
+
+const createCourseSchema = courseBaseSchema;
+
+// ✅ NEW: updateCourseSchema — all fields optional (PATCH-style)
+const updateCourseSchema = courseBaseSchema.partial();
 
 // ═══════════════════════════════════════════════════════════
 // VALIDATION MIDDLEWARE FACTORY
@@ -81,10 +104,13 @@ const validate = (schema) => (req, res, next) => {
 };
 
 module.exports = {
+  CATEGORIES,
+  LEVELS,
   registerSchema,
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   createCourseSchema,
+  updateCourseSchema,
   validate
 };

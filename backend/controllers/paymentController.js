@@ -4,9 +4,6 @@ const Enrollment = require('../models/Enrollment');
 const User = require('../models/User');
 const { sendEnrollmentEmail } = require('../utils/emailService');
 
-// ═══════════════════════════════════════════════════════════
-// LAZY STRIPE INIT (server won't crash if key missing)
-// ═══════════════════════════════════════════════════════════
 let stripeClient = null;
 
 const getStripe = () => {
@@ -19,10 +16,7 @@ const getStripe = () => {
   return stripeClient;
 };
 
-// ═══════════════════════════════════════════════════════════
 // POST /api/courses/:id/checkout
-// Creates a Stripe Checkout Session and returns its URL
-// ═══════════════════════════════════════════════════════════
 const createCheckoutSession = async (req, res) => {
   try {
     const course = await Course.findById(req.params.id);
@@ -30,7 +24,6 @@ const createCheckoutSession = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Course not found' });
     }
 
-    // Free course → use /api/enroll instead
     if (course.price === 0) {
       return res.status(400).json({
         success: false,
@@ -38,7 +31,6 @@ const createCheckoutSession = async (req, res) => {
       });
     }
 
-    // Already enrolled? Block payment
     const existing = await Enrollment.findOne({
       student: req.user._id,
       course: course._id,
@@ -97,10 +89,7 @@ const createCheckoutSession = async (req, res) => {
   }
 };
 
-// ═══════════════════════════════════════════════════════════
 // POST /api/payment/webhook
-// Handles Stripe events — MUST receive raw body
-// ═══════════════════════════════════════════════════════════
 const stripeWebhook = async (req, res) => {
   const sig = req.headers['stripe-signature'];
   let event;
@@ -117,7 +106,6 @@ const stripeWebhook = async (req, res) => {
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
-  // ═══════ Handle checkout completion ═══════
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object;
     const { courseId, studentId } = session.metadata || {};
@@ -128,7 +116,6 @@ const stripeWebhook = async (req, res) => {
     }
 
     try {
-      // Check if enrollment already exists (idempotency)
       const existing = await Enrollment.findOne({
         student: studentId,
         course: courseId,
@@ -139,7 +126,6 @@ const stripeWebhook = async (req, res) => {
         return res.json({ received: true, duplicate: true });
       }
 
-      // Create enrollment
       await Enrollment.create({
         student: studentId,
         course: courseId,
@@ -148,15 +134,12 @@ const stripeWebhook = async (req, res) => {
         status: 'active',
       });
 
-      // Add student to course's enrolledStudents
       await Course.findByIdAndUpdate(courseId, {
         $addToSet: { enrolledStudents: studentId },
       });
 
       console.log(`✅ Enrolled via Stripe: ${studentId} → ${courseId}`);
 
-      // ═══════ Send enrollment confirmation email (fire-and-forget) ═══════
-      // Fetch student + course info for the email body
       try {
         const [student, paidCourse] = await Promise.all([
           User.findById(studentId).select('name email'),
@@ -171,7 +154,6 @@ const stripeWebhook = async (req, res) => {
             courseId: paidCourse._id,
             isPaid: true,
           }).catch((err) => {
-            // Email failure must NOT affect webhook response
             console.error('Enrollment email failed (paid):', err?.message);
           });
         }
@@ -180,29 +162,24 @@ const stripeWebhook = async (req, res) => {
       }
     } catch (err) {
       console.error('Enrollment creation failed:', err.message);
-      // Don't return 500 — Stripe will retry. Return 200 to avoid infinite retries.
     }
   }
 
-  // ═══════ Handle payment failures ═══════
   if (event.type === 'payment_intent.payment_failed') {
     const intent = event.data.object;
     console.warn(`❌ Payment failed: ${intent.id}`);
   }
 
-  // ═══════ Handle refunds ═══════
   if (event.type === 'charge.refunded') {
     const charge = event.data.object;
     const { courseId, studentId } = charge.metadata || {};
 
     if (courseId && studentId) {
       try {
-        // Remove enrollment
         await Enrollment.findOneAndDelete({
           student: studentId,
           course: courseId,
         });
-        // Remove from course
         await Course.findByIdAndUpdate(courseId, {
           $pull: { enrolledStudents: studentId },
         });
@@ -216,11 +193,7 @@ const stripeWebhook = async (req, res) => {
   res.json({ received: true });
 };
 
-// ═══════════════════════════════════════════════════════════
 // GET /api/payment/verify/:sessionId
-// Verifies payment and returns course + enrollment info
-// (Used by frontend success page to confirm)
-// ═══════════════════════════════════════════════════════════
 const verifySession = async (req, res) => {
   try {
     const stripe = getStripe();
@@ -237,6 +210,14 @@ const verifySession = async (req, res) => {
     }
 
     const { courseId, studentId } = session.metadata || {};
+
+    // 🔒 FIX #8: Session owner = logged-in user
+    if (req.user && studentId && req.user._id.toString() !== studentId) {
+      return res.status(403).json({
+        success: false,
+        message: 'This session does not belong to you',
+      });
+    }
 
     const course = await Course.findById(courseId).populate('instructor', 'name');
     const enrollment = await Enrollment.findOne({

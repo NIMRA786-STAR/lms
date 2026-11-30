@@ -5,22 +5,52 @@ const {
   getQuizByCourse,
   startQuiz,
   submitQuiz,
-  getMyAttempts
+  getMyAttempts,
 } = require('../controllers/quizController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
-// Instructor
-router.post('/course/:courseId', protect, authorize('instructor', 'admin'), upsertQuiz);
-router.get(
+// ═══════════════════════════════════════════════════════════
+// INSTRUCTOR / ADMIN — create & fetch quiz (full quiz)
+// ═══════════════════════════════════════════════════════════
+router.post(
   '/course/:courseId',
   protect,
   authorize('instructor', 'admin'),
+  upsertQuiz
+);
+
+// ═══════════════════════════════════════════════════════════
+// ANY AUTHENTICATED USER — get quiz
+// - Student → sanitized (correctAnswer hidden)
+// - Instructor/Admin → full quiz
+// Controller mein role check hai, route par sirf protect
+// ═══════════════════════════════════════════════════════════
+router.get(
+  '/course/:courseId',
+  protect,
   getQuizByCourse
 );
 
-// Student
-router.get('/course/:courseId/start', protect, authorize('student'), startQuiz);
-router.post('/course/:courseId/submit', protect, authorize('student'), submitQuiz);
-router.get('/course/:courseId/attempts', protect, authorize('student'), getMyAttempts);
+// ═══════════════════════════════════════════════════════════
+// STUDENT — attempt flow
+// ═══════════════════════════════════════════════════════════
+router.get(
+  '/course/:courseId/start',
+  protect,
+  authorize('student'),
+  startQuiz
+);
+router.post(
+  '/course/:courseId/submit',
+  protect,
+  authorize('student'),
+  submitQuiz
+);
+router.get(
+  '/course/:courseId/attempts',
+  protect,
+  authorize('student'),
+  getMyAttempts
+);
 
 module.exports = router;

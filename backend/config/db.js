@@ -1,7 +1,9 @@
 // backend/config/db.js
 const mongoose = require('mongoose');
 
-// Serverless connection cache (Vercel cold start safe)
+// ═══════════════════════════════════════════════════════════
+// Connection cache (Vercel cold-start / serverless safe)
+// ═══════════════════════════════════════════════════════════
 let cached = global.mongoose;
 
 if (!cached) {
@@ -9,12 +11,19 @@ if (!cached) {
 }
 
 const connectDB = async () => {
-  // Agar connection zinda hai to wahi return karo
-  if (cached.conn && mongoose.connection.readyState === 1) {
+  // ✅ TEST GUARD: tests use MongoMemoryServer — skip real connection
+  // (tests/setup.js already calls mongoose.connect() with in-memory URI)
+  if (process.env.NODE_ENV === 'test') {
+    return mongoose.connection;
+  }
+
+  // ✅ If already connected, reuse
+  if (mongoose.connection.readyState === 1) {
+    cached.conn = mongoose.connection;
     return cached.conn;
   }
 
-  // Agar connection ban raha hai to uska wait karo
+  // ✅ If a connection is already in progress, wait for it
   if (!cached.promise) {
     cached.promise = mongoose
       .connect(process.env.MONGODB_URI, {
@@ -30,7 +39,7 @@ const connectDB = async () => {
   try {
     cached.conn = await cached.promise;
   } catch (e) {
-    // Fail hone par clean state — taake agla request retry kar sake
+    // ✅ On failure, clear state so next request can retry
     cached.promise = null;
     cached.conn = null;
     throw e;

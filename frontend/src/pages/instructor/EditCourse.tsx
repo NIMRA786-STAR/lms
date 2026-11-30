@@ -1,11 +1,11 @@
 import React, { useState, useEffect, ChangeEvent, FormEvent } from 'react';
 import {
   Container, Row, Col, Form, Card, Alert, Spinner, Modal, Table,
-  ProgressBar, Badge,
+  Badge,
 } from 'react-bootstrap';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import IconButton from '../../components/IconButton';
+import ImageUploader from '../../components/ImageUploader';
 import {
   FaEdit, FaTrash, FaPlus, FaSave, FaUsers, FaChartLine,
   FaTimes, FaClock, FaVideo, FaBookOpen, FaDollarSign,
@@ -13,6 +13,8 @@ import {
 } from 'react-icons/fa';
 import { notify } from '../../utils/notify';
 import type { Course, Lesson } from '../../types';
+import axios from 'axios';
+import api from '../../utils/axios';
 
 interface CourseForm {
   title: string;
@@ -36,7 +38,10 @@ interface EnrolledStudent {
 }
 
 const EMPTY_LESSON: Omit<Lesson, '_id'> = {
-  title: '', content: '', videoUrl: '', duration: '',
+  title: '',
+  content: '',
+  videoUrl: '',
+  duration: '',
 };
 
 const EditCourse: React.FC = () => {
@@ -44,8 +49,13 @@ const EditCourse: React.FC = () => {
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState<CourseForm>({
-    title: '', description: '', category: '', price: 0,
-    duration: '', level: '', thumbnail: '',
+    title: '',
+    description: '',
+    category: 'Programming',
+    price: 0,
+    duration: '',
+    level: 'Beginner',
+    thumbnail: '',
   });
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [newLesson, setNewLesson] = useState<Omit<Lesson, '_id'>>(EMPTY_LESSON);
@@ -62,11 +72,12 @@ const EditCourse: React.FC = () => {
       fetchCourse();
       fetchEnrolledStudents();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const fetchCourse = async () => {
     try {
-      const res = await axios.get<{ data: Course }>(`/api/courses/${id}`);
+      const res = await api.get<{ data: Course }>(`/courses/${id}`);
       const course = res.data.data;
       setFormData({
         title: course.title,
@@ -87,8 +98,8 @@ const EditCourse: React.FC = () => {
 
   const fetchEnrolledStudents = async () => {
     try {
-      const res = await axios.get<{ data: EnrolledStudent[] }>(
-        `/api/courses/${id}/students`
+      const res = await api.get<{ data: EnrolledStudent[] }>(
+        `/courses/${id}/students`
       );
       setEnrolledStudents(res.data.data || []);
     } catch {
@@ -123,8 +134,8 @@ const EditCourse: React.FC = () => {
       return;
     }
     try {
-      const res = await axios.post<{ data: Course }>(
-        `/api/courses/${id}/lessons`,
+      const res = await api.post<{ data: Course }>(
+        `/courses/${id}/lessons`,
         newLesson
       );
       setLessons(res.data.data.lessons);
@@ -145,7 +156,7 @@ const EditCourse: React.FC = () => {
       l._id === editingLesson._id ? editingLesson : l
     );
     try {
-      await axios.put(`/api/courses/${id}`, { lessons: updated });
+      await api.put(`/courses/${id}`, { lessons: updated });
       setLessons(updated);
       resetLessonForm();
       setShowLessonModal(false);
@@ -163,7 +174,7 @@ const EditCourse: React.FC = () => {
     if (!ok) return;
     const updated = lessons.filter((_, i) => i !== index);
     try {
-      await axios.put(`/api/courses/${id}`, { lessons: updated });
+      await api.put(`/courses/${id}`, { lessons: updated });
       setLessons(updated);
       notify.success('Lesson deleted');
     } catch (err: unknown) {
@@ -179,7 +190,7 @@ const EditCourse: React.FC = () => {
     setSaving(true);
     setError('');
     try {
-      await axios.put(`/api/courses/${id}`, formData);
+      await api.put(`/courses/${id}`, formData);
       notify.success('Course updated');
       navigate('/instructor/dashboard');
     } catch (err: unknown) {
@@ -255,16 +266,11 @@ const EditCourse: React.FC = () => {
                         value={formData.category}
                         onChange={handleChange}
                       >
-                        <option>Programming</option>
-                        <option>Python</option>
-                        <option>Design</option>
-                        <option>Business</option>
-                        <option>Marketing</option>
-                        <option>SEO</option>
-                        <option>Data Science</option>
-                        <option>DevOps</option>
-                        <option>Cybersecurity</option>
-                        <option>Other</option>
+                        {['Programming', 'Python', 'Design', 'Business', 'Marketing',
+                          'SEO', 'Data Science', 'DevOps', 'Cybersecurity', 'Other'
+                        ].map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
                       </Form.Select>
                     </Form.Group>
                   </Col>
@@ -308,13 +314,22 @@ const EditCourse: React.FC = () => {
                 </Row>
 
                 <Form.Group className="mt-3 mb-3">
-                  <Form.Label>Thumbnail URL</Form.Label>
+                  <Form.Label>Thumbnail</Form.Label>
+                  <ImageUploader
+                    value={formData.thumbnail}
+                    onChange={(url) => setFormData({ ...formData, thumbnail: url })}
+                    label="Upload Course Thumbnail"
+                  />
+                  <Form.Text className="text-muted">
+                    Or paste an image URL:
+                  </Form.Text>
                   <Form.Control
                     type="text"
                     name="thumbnail"
                     value={formData.thumbnail}
                     onChange={handleChange}
                     placeholder="https://example.com/image.jpg"
+                    className="mt-1"
                   />
                 </Form.Group>
 
@@ -337,6 +352,7 @@ const EditCourse: React.FC = () => {
             </Card.Body>
           </Card>
 
+          {/* ─── LESSONS SECTION ─── */}
           <Card className="card-modern">
             <Card.Body className="p-4">
               <div className="d-flex justify-content-between align-items-center mb-3">
@@ -386,7 +402,7 @@ const EditCourse: React.FC = () => {
                           </div>
                           <small className="text-muted d-block">
                             {lesson.content?.substring(0, 150)}
-                            {lesson.content?.length > 150 ? '…' : ''}
+                            {(lesson.content?.length ?? 0) > 150 ? '…' : ''}
                           </small>
                         </div>
                         <div className="d-flex gap-2">
@@ -415,6 +431,7 @@ const EditCourse: React.FC = () => {
           </Card>
         </Col>
 
+        {/* ─── SIDEBAR STATS ─── */}
         <Col md={5}>
           <Card className="card-modern mb-4">
             <Card.Body className="p-4">
@@ -423,30 +440,21 @@ const EditCourse: React.FC = () => {
               </h4>
               <Row className="g-2 mb-3">
                 <Col xs={6}>
-                  <div
-                    className="p-3 rounded-3 text-center"
-                    style={{ background: 'rgba(102,126,234,0.08)' }}
-                  >
+                  <div className="p-3 rounded-3 text-center" style={{ background: 'rgba(102,126,234,0.08)' }}>
                     <FaBookOpen color="#667eea" size={20} />
                     <h5 className="mt-2 mb-0">{lessons.length}</h5>
                     <small className="text-muted">Lessons</small>
                   </div>
                 </Col>
                 <Col xs={6}>
-                  <div
-                    className="p-3 rounded-3 text-center"
-                    style={{ background: 'rgba(72,187,120,0.08)' }}
-                  >
+                  <div className="p-3 rounded-3 text-center" style={{ background: 'rgba(72,187,120,0.08)' }}>
                     <FaUsers color="#48bb78" size={20} />
                     <h5 className="mt-2 mb-0">{enrolledStudents.length}</h5>
                     <small className="text-muted">Students</small>
                   </div>
                 </Col>
                 <Col xs={6}>
-                  <div
-                    className="p-3 rounded-3 text-center"
-                    style={{ background: 'rgba(237,137,54,0.08)' }}
-                  >
+                  <div className="p-3 rounded-3 text-center" style={{ background: 'rgba(237,137,54,0.08)' }}>
                     <FaDollarSign color="#ed8936" size={20} />
                     <h5 className="mt-2 mb-0">
                       ${(formData.price * enrolledStudents.length).toFixed(0)}
@@ -455,10 +463,7 @@ const EditCourse: React.FC = () => {
                   </div>
                 </Col>
                 <Col xs={6}>
-                  <div
-                    className="p-3 rounded-3 text-center"
-                    style={{ background: 'rgba(72,187,120,0.08)' }}
-                  >
+                  <div className="p-3 rounded-3 text-center" style={{ background: 'rgba(72,187,120,0.08)' }}>
                     <FaCheckCircle color="#48bb78" size={20} />
                     <h5 className="mt-2 mb-0">{completionRate}%</h5>
                     <small className="text-muted">Completion</small>
@@ -493,6 +498,7 @@ const EditCourse: React.FC = () => {
         </Col>
       </Row>
 
+      {/* ─── LESSON MODAL ─── */}
       <Modal
         show={showLessonModal}
         onHide={() => {
@@ -545,7 +551,11 @@ const EditCourse: React.FC = () => {
                   </Form.Label>
                   <Form.Control
                     type="text"
-                    value={editingLesson ? editingLesson.videoUrl || '' : newLesson.videoUrl || ''}
+                    value={
+                      editingLesson
+                        ? editingLesson.videoUrl || ''
+                        : newLesson.videoUrl || ''
+                    }
                     onChange={(e) =>
                       editingLesson
                         ? setEditingLesson({ ...editingLesson, videoUrl: e.target.value })
@@ -562,7 +572,11 @@ const EditCourse: React.FC = () => {
                   </Form.Label>
                   <Form.Control
                     type="text"
-                    value={editingLesson ? editingLesson.duration || '' : newLesson.duration || ''}
+                    value={
+                      editingLesson
+                        ? editingLesson.duration || ''
+                        : newLesson.duration || ''
+                    }
                     onChange={(e) =>
                       editingLesson
                         ? setEditingLesson({ ...editingLesson, duration: e.target.value })
@@ -594,6 +608,7 @@ const EditCourse: React.FC = () => {
         </Modal.Footer>
       </Modal>
 
+      {/* ─── STUDENTS MODAL (COMPLETE) ─── */}
       <Modal
         show={showStudentsModal}
         onHide={() => setShowStudentsModal(false)}
@@ -618,32 +633,55 @@ const EditCourse: React.FC = () => {
                   <th>#</th>
                   <th>Student</th>
                   <th>Email</th>
-                  <th>Enrolled</th>
                   <th>Progress</th>
-                  <th>Lessons</th>
+                  <th>Enrolled</th>
                 </tr>
               </thead>
               <tbody>
                 {enrolledStudents.map((s, i) => (
                   <tr key={s._id}>
                     <td>{i + 1}</td>
-                    <td>{s.name}</td>
-                    <td className="small">{s.email}</td>
-                    <td className="small">
-                      {s.enrolledAt ? new Date(s.enrolledAt).toLocaleDateString() : '—'}
-                    </td>
-                    <td style={{ width: 120 }}>
+                    <td>
                       <div className="d-flex align-items-center gap-2">
-                        <ProgressBar
-                          now={s.progress || 0}
-                          variant={s.progress === 100 ? 'success' : 'primary'}
-                          style={{ height: 6, flex: 1 }}
-                        />
-                        <span className="small">{s.progress || 0}%</span>
+                        {s.profilePicture ? (
+                          <img
+                            src={s.profilePicture}
+                            alt={s.name}
+                            className="rounded-circle"
+                            style={{ width: 32, height: 32, objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <div
+                            className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center"
+                            style={{ width: 32, height: 32, fontSize: '0.8rem' }}
+                          >
+                            {s.name?.charAt(0).toUpperCase() || '?'}
+                          </div>
+                        )}
+                        <span>{s.name}</span>
                       </div>
                     </td>
-                    <td className="small">
-                      {s.completedLessons || 0} / {s.totalLessons || 0}
+                    <td className="text-muted small">{s.email}</td>
+                    <td>
+                      <Badge
+                        bg={
+                          (s.progress || 0) === 100
+                            ? 'success'
+                            : (s.progress || 0) > 0
+                            ? 'info'
+                            : 'secondary'
+                        }
+                      >
+                        {s.progress || 0}%
+                      </Badge>
+                      <small className="text-muted ms-2">
+                        {s.completedLessons || 0}/{s.totalLessons || 0}
+                      </small>
+                    </td>
+                    <td className="text-muted small">
+                      {s.enrolledAt
+                        ? new Date(s.enrolledAt).toLocaleDateString()
+                        : '—'}
                     </td>
                   </tr>
                 ))}
