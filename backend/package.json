@@ -11,6 +11,7 @@
     "test:coverage": "jest --coverage --runInBand --forceExit"
   },
   "dependencies": {
+    "@sparticuz/chromium-min": "^147.0.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^1.41.3",
     "cors": "^2.8.5",
@@ -25,7 +26,7 @@
     "multer": "^1.4.5-lts.1",
     "multer-storage-cloudinary": "^4.0.0",
     "nodemailer": "^6.9.16",
-    "puppeteer": "^23.10.4",
+    "puppeteer-core": "^24.43.1",
     "stripe": "^17.5.0",
     "zod": "^3.24.1"
   },
