@@ -140,7 +140,7 @@ const startQuiz = async (req, res) => {
 const submitQuiz = async (req, res) => {
   try {
     const { courseId } = req.params;
-    const { answers } = req.body; // [{ questionId, selectedAnswer: number|null }]
+    const { answers } = req.body; // [{ questionId, selectedAnswer: string|null }]
 
     if (!Array.isArray(answers) || answers.length === 0) {
       return res.status(400).json({ success: false, message: 'Answers required' });
@@ -157,7 +157,6 @@ const submitQuiz = async (req, res) => {
       return res.status(403).json({ success: false, message: 'You must be enrolled' });
     }
 
-    // 🔒 FIX #6: 100% completion zaroori quiz submit se pehle
     if (enrollment.progress < 100) {
       return res.status(400).json({
         success: false,
@@ -165,7 +164,7 @@ const submitQuiz = async (req, res) => {
       });
     }
 
-    // ─── Grade with numeric index comparison ───
+    // ─── Grade: convert option text to index, then compare ───
     let score = 0;
     let totalPoints = 0;
     const gradedAnswers = [];
@@ -175,23 +174,22 @@ const submitQuiz = async (req, res) => {
         (a) => String(a.questionId) === String(q._id)
       );
 
-      const raw = submitted?.selectedAnswer;
-      // Normalize: null | undefined | '' | invalid → null; valid 0-3 → number
-      let selectedIndex = null;
-      if (raw !== null && raw !== undefined && raw !== '') {
-        const n = Number(raw);
-        if (!Number.isNaN(n) && n >= 0 && n <= 3) selectedIndex = n;
-      }
+      const selectedText = submitted?.selectedAnswer;
+      let isCorrect = false;
 
-      const correctIndex = Number(q.correctAnswer);
-      const isCorrect = selectedIndex !== null && selectedIndex === correctIndex;
+    
+      if (selectedText !== null && selectedText !== undefined && selectedText !== '') {
+        const selectedIndex = q.options.indexOf(selectedText);
+        // Ab index ko correctAnswer (jo number hai) se compare karein
+        isCorrect = selectedIndex !== -1 && selectedIndex === Number(q.correctAnswer);
+      }
 
       totalPoints += q.points || 1;
       if (isCorrect) score += q.points || 1;
 
       gradedAnswers.push({
         questionId: q._id,
-        selectedAnswer: selectedIndex, // number | null
+        selectedAnswer: selectedText || null, // option text save karein
         isCorrect,
       });
     });
@@ -213,7 +211,6 @@ const submitQuiz = async (req, res) => {
       completedAt: new Date(),
     });
 
-    // ─── Issue certificate if passed (once per course) ───
     let certificateIssued = false;
 
     if (passed) {
@@ -232,7 +229,6 @@ const submitQuiz = async (req, res) => {
       }
     }
 
-    // ─── Certificate email (fire-and-forget) ───
     if (certificateIssued) {
       (async () => {
         try {
