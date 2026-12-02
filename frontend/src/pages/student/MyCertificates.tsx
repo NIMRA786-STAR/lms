@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Container, Row, Col, Card, Spinner, Alert, Badge } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
+import api from '../../utils/axios';
 import {
   FaTrophy, FaCalendarAlt, FaExternalLinkAlt, FaDownload
 } from 'react-icons/fa';
@@ -25,7 +26,7 @@ const MyCertificates = () => {
   useEffect(() => {
     (async () => {
       try {
-        const certRes = await axios.get('/api/certificates/my');
+        const certRes = await api.get('/certificates/my');
         setCerts(certRes.data.data);
       } catch (err: unknown) {
         const msg = axios.isAxiosError(err)
@@ -39,36 +40,35 @@ const MyCertificates = () => {
   }, []);
 
   // ─── Download PDF from server ───
-  const downloadCertificate = async (cert: Certificate) => {
-    setDownloading(cert._id);
-    try {
-      notify.success('Generating certificate PDF…');
+ const downloadCertificate = async (cert: Certificate) => {
+  setDownloading(cert._id);
+  try {
+    notify.success('Generating certificate PDF…');
 
-      const response = await axios.get(
-        `/api/certificates/${cert.certificateId}/pdf`,
-        { responseType: 'blob' }
-      );
+    const response = await api.get(`/certificates/${cert.certificateId}/pdf`,
+      { responseType: 'blob' }
+    );
 
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Certificate-${cert.course.title.replace(/[^\w]/g, '-')}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Certificate-${cert.course.title.replace(/[^\w]/g, '-')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
 
-      notify.success('Certificate downloaded! 🎉');
-    } catch (err: unknown) {
-      const msg = axios.isAxiosError(err)
-        ? err.response?.data?.message || 'Download failed'
-        : 'Download failed';
-      notify.error(msg);
-    } finally {
-      setDownloading(null);
-    }
-  };
+    notify.success('Certificate downloaded! 🎉');
+  } catch (err: unknown) {
+    const msg = axios.isAxiosError(err)
+      ? err.response?.data?.message || 'Download failed'
+      : 'Download failed';
+    notify.error(msg);
+  } finally {
+    setDownloading(null);
+  }
+};
 
   if (loading) {
     return (
