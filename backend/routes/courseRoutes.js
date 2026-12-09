@@ -9,14 +9,14 @@ const {
   getInstructorCourses,
   addLesson,
   getEnrolledStudents,
-  getCourseAnalytics
+  getCourseAnalytics,
 } = require('../controllers/courseController');
 const { protect, optionalAuth, authorize } = require('../middleware/authMiddleware');
-const { upload } = require('../middleware/upload');
+const { upload, uploadToCloudinary } = require('../middleware/upload');
 const {
   createCourseSchema,
   updateCourseSchema,
-  validate
+  validate,
 } = require('../validators/authValidator');
 
 // ─── PUBLIC ───
@@ -26,20 +26,25 @@ router.get('/', getAllCourses);
 router.get('/instructor/my-courses', protect, authorize('instructor', 'admin'), getInstructorCourses);
 router.get('/analytics', protect, authorize('instructor', 'admin'), getCourseAnalytics);
 
-// Upload
+// ✅ Upload route — buffer se Cloudinary par upload karein
 router.post(
   '/upload-thumbnail',
   protect,
   authorize('instructor', 'admin'),
   upload.single('image'),
-  (req, res) => {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'No file uploaded' });
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, message: 'No file uploaded' });
+      }
+      const result = await uploadToCloudinary(req.file.buffer);
+      res.json({
+        success: true,
+        data: { url: result.secure_url, publicId: result.public_id },
+      });
+    } catch (error) {
+      res.status(500).json({ success: false, message: error.message });
     }
-    res.json({
-      success: true,
-      data: { url: req.file.path, publicId: req.file.filename }
-    });
   }
 );
 
